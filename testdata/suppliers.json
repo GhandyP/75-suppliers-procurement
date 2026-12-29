@@ -1,0 +1,224 @@
+{
+  "asOfDate": "2026-12-29",
+  "baseCurrency": "USD",
+  "suppliers": [
+    {
+      "id": "SUP-ALPHA",
+      "name": "Alpha Cloud Services",
+      "renewalDate": "2027-01-05",
+      "noticePeriodDays": 30,
+      "prices": [
+        {
+          "sku": "COMPUTE-XL",
+          "description": "Dedicated compute node (monthly)",
+          "amountMinor": 120000,
+          "currency": "USD",
+          "unit": "node/month",
+          "sourceId": "SRC-ALPHA-Q1"
+        },
+        {
+          "sku": "COMPUTE-XL",
+          "description": "Dedicated compute node (revised addendum)",
+          "amountMinor": 128500,
+          "currency": "USD",
+          "unit": "node/month",
+          "sourceId": "SRC-ALPHA-ADD2"
+        },
+        {
+          "sku": "REBATE-EXEC",
+          "description": "Confidential annual volume rebate",
+          "amountMinor": -150000,
+          "currency": "USD",
+          "unit": "annual",
+          "sourceId": "SRC-ALPHA-CONF",
+          "confidential": true
+        }
+      ],
+      "terms": [
+        {
+          "key": "payment_terms",
+          "value": "Net 30",
+          "sourceId": "SRC-ALPHA-MSA"
+        },
+        {
+          "key": "sla_uptime",
+          "value": "99.95%",
+          "sourceId": "SRC-ALPHA-SLA"
+        },
+        {
+          "key": "escalation_cap",
+          "value": "CONFIDENTIAL-CAP-3PCT",
+          "sourceId": "SRC-ALPHA-CONF",
+          "confidential": true
+        }
+      ],
+      "evidence": [
+        {
+          "id": "SRC-ALPHA-Q1",
+          "title": "Alpha Q1 Pricing Sheet",
+          "excerpt": "COMPUTE-XL quoted at USD 1,200.00 per node/month.",
+          "documentRef": "contracts/alpha/q1-pricing.pdf",
+          "capturedDate": "2026-09-15"
+        },
+        {
+          "id": "SRC-ALPHA-ADD2",
+          "title": "Alpha Addendum 2",
+          "excerpt": "COMPUTE-XL revised to USD 1,285.00 per node/month effective on renewal.",
+          "documentRef": "contracts/alpha/addendum-2.pdf",
+          "capturedDate": "2026-11-20"
+        },
+        {
+          "id": "SRC-ALPHA-MSA",
+          "title": "Alpha Master Services Agreement",
+          "excerpt": "Invoices due Net 30; auto-renewal unless cancelled 30 days prior to 2027-01-05.",
+          "documentRef": "contracts/alpha/msa-2025.pdf",
+          "capturedDate": "2025-01-05"
+        },
+        {
+          "id": "SRC-ALPHA-SLA",
+          "title": "Alpha SLA Exhibit A",
+          "excerpt": "Monthly availability target of 99.95%.",
+          "documentRef": "contracts/alpha/sla-a.pdf",
+          "capturedDate": "2025-01-05"
+        },
+        {
+          "id": "SRC-ALPHA-CONF",
+          "title": "Alpha Executive Side Letter",
+          "excerpt": "SECRET-REBATE-SIDELETTER-ALPHA",
+          "documentRef": "contracts/alpha/side-letter-restricted.pdf",
+          "capturedDate": "2026-10-01",
+          "confidential": true
+        }
+      ]
+    },
+    {
+      "id": "SUP-BETA",
+      "name": "Beta Europa Infra GmbH",
+      "renewalDate": "2027-01-22",
+      "noticePeriodDays": 15,
+      "prices": [
+        {
+          "sku": "COMPUTE-XL",
+          "description": "Dedicated EU compute node (monthly)",
+          "amountMinor": 105000,
+          "currency": "EUR",
+          "unit": "node/month",
+          "sourceId": "SRC-BETA-Q1"
+        },
+        {
+          "sku": "SUPPORT-24X7",
+          "description": "24x7 enterprise support",
+          "amountMinor": 32000,
+          "currency": "EUR",
+          "unit": "month",
+          "sourceId": "SRC-BETA-Q1"
+        }
+      ],
+      "terms": [
+        {
+          "key": "payment_terms",
+          "value": "Net 45",
+          "sourceId": "SRC-BETA-MSA"
+        },
+        {
+          "key": "sla_uptime",
+          "value": "99.99%",
+          "sourceId": "SRC-BETA-SLA"
+        },
+        {
+          "key": "data_residency",
+          "value": "EU-Frankfurt",
+          "sourceId": "SRC-BETA-MSA"
+        }
+      ],
+      "evidence": [
+        {
+          "id": "SRC-BETA-Q1",
+          "title": "Beta Order Form 2026",
+          "excerpt": "COMPUTE-XL EUR 1,050.00/node/month; SUPPORT-24X7 EUR 320.00/month.",
+          "documentRef": "contracts/beta/order-form-2026.pdf",
+          "capturedDate": "2026-10-12"
+        },
+        {
+          "id": "SRC-BETA-MSA",
+          "title": "Beta MSA",
+          "excerpt": "Payment terms Net 45, EU-Frankfurt data residency, renewal on 2027-01-22 with 15-day notice.",
+          "documentRef": "contracts/beta/msa.pdf",
+          "capturedDate": "2025-01-22"
+        },
+        {
+          "id": "SRC-BETA-SLA",
+          "title": "Beta SLA",
+          "excerpt": "99.99% uptime commitment with service credits.",
+          "documentRef": "contracts/beta/sla.pdf",
+          "capturedDate": "2025-01-22"
+        }
+      ]
+    },
+    {
+      "id": "SUP-GAMMA",
+      "name": "Gamma Legacy Systems Ltd",
+      "renewalDate": "2026-12-20",
+      "noticePeriodDays": 30,
+      "prices": [
+        {
+          "sku": "COMPUTE-XL",
+          "description": "Dedicated UK compute node (monthly)",
+          "amountMinor": 102000,
+          "currency": "GBP",
+          "unit": "node/month",
+          "sourceId": "SRC-GAMMA-Q1"
+        }
+      ],
+      "terms": [
+        {
+          "key": "payment_terms",
+          "value": "Net 15",
+          "sourceId": "SRC-GAMMA-MSA"
+        }
+      ],
+      "evidence": [
+        {
+          "id": "SRC-GAMMA-Q1",
+          "title": "Gamma Renewal Quote",
+          "excerpt": "COMPUTE-XL GBP 1,020.00 per node/month.",
+          "documentRef": "contracts/gamma/renewal-quote.pdf",
+          "capturedDate": "2026-11-01"
+        },
+        {
+          "id": "SRC-GAMMA-MSA",
+          "title": "Gamma Legacy Agreement",
+          "excerpt": "Payment due Net 15; renewal date listed as 2026-12-20.",
+          "documentRef": "contracts/gamma/legacy-msa.pdf",
+          "capturedDate": "2024-12-20"
+        }
+      ]
+    },
+    {
+      "id": "SUP-DELTA",
+      "name": "Delta Baremetal Inc",
+      "renewalDate": "",
+      "noticePeriodDays": 0,
+      "prices": [
+        {
+          "sku": "STORAGE-TB",
+          "description": "Block storage per TB",
+          "amountMinor": 9500,
+          "currency": "USD",
+          "unit": "TB/month",
+          "sourceId": "SRC-DELTA-Q1"
+        }
+      ],
+      "terms": [],
+      "evidence": [
+        {
+          "id": "SRC-DELTA-Q1",
+          "title": "Delta Email Quotation",
+          "excerpt": "STORAGE-TB at USD 95.00 per TB/month. Contract renewal date not attached.",
+          "documentRef": "emails/delta-quote-2026-12.eml",
+          "capturedDate": "2026-12-10"
+        }
+      ]
+    }
+  ]
+}
