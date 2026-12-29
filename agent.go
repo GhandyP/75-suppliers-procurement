@@ -32,9 +32,9 @@ const (
 // ErrMissingAPIKey is returned when Gemini agent mode is invoked without GOOGLE_API_KEY.
 var ErrMissingAPIKey = errors.New("GOOGLE_API_KEY is required for live Gemini agent mode (use -mode compare or -mode alerts for offline execution)")
 
-// AllowedReadOnlyTools defines the strict allowlist enforced by ReadOnlyToolGuard.
+// allowedReadOnlyTools defines the immutable allowlist enforced by ReadOnlyToolGuard.
 // Purchasing, price edits, contract updates, and alert dispatch tools are intentionally absent.
-var AllowedReadOnlyTools = map[string]bool{
+var allowedReadOnlyTools = map[string]bool{
 	"list_suppliers":      true,
 	"get_supplier":        true,
 	"compare_suppliers":   true,
@@ -42,12 +42,17 @@ var AllowedReadOnlyTools = map[string]bool{
 	"draft_renewal_alert": true,
 }
 
-// ReadOnlyToolGuard blocks any tool outside AllowedReadOnlyTools before execution.
+// IsReadOnlyTool reports whether name is permitted by the procurement read-only boundary.
+func IsReadOnlyTool(name string) bool {
+	return allowedReadOnlyTools[name]
+}
+
+// ReadOnlyToolGuard blocks any tool outside allowedReadOnlyTools before execution.
 func ReadOnlyToolGuard(_ agent.Context, t tool.Tool, _ map[string]any) (map[string]any, error) {
 	if t == nil {
 		return nil, errors.New("tool call blocked: nil tool")
 	}
-	if !AllowedReadOnlyTools[t.Name()] {
+	if !IsReadOnlyTool(t.Name()) {
 		return nil, fmt.Errorf("tool %q blocked by read-only procurement boundary", t.Name())
 	}
 	return nil, nil
@@ -146,6 +151,21 @@ type alertsResult struct {
 	Alerts   []RenewalAlert `json:"alerts"`
 }
 
+// compare runs CompareSuppliers on pre-filtered suppliers and re-attaches
+// confidential_data_redacted risks preserved from toolkit construction.
+func (k *ProcurementToolkit) compare() (Comparison, error) {
+	comp, err := CompareSuppliers(k.suppliers, k.options)
+	if err != nil {
+		return Comparison{}, err
+	}
+	for _, s := range k.suppliers {
+		if count := k.redactions[s.ID]; count > 0 {
+			comp.Risks = append(comp.Risks, newRedactionRisk(s.ID, count, k.options.Access.Role))
+		}
+	}
+	return comp, nil
+}
+
 func (k *ProcurementToolkit) buildTools() ([]tool.Tool, error) {
 	listTool, err := functiontool.New(functiontool.Config{
 		Name:        "list_suppliers",
@@ -190,7 +210,7 @@ func (k *ProcurementToolkit) buildTools() ([]tool.Tool, error) {
 		Name:        "compare_suppliers",
 		Description: "Run deterministic currency/date normalization and compare all visible suppliers, returning differences, price conflicts, renewal alerts, risks, and source IDs.",
 	}, func(_ agent.Context, _ emptyArgs) (Comparison, error) {
-		return CompareSuppliers(k.suppliers, k.options)
+		return k.compare()
 	})
 	if err != nil {
 		return nil, err
@@ -200,7 +220,7 @@ func (k *ProcurementToolkit) buildTools() ([]tool.Tool, error) {
 		Name:        "get_renewal_alerts",
 		Description: "Return deterministic contract renewal boundary alerts and notice-period window breaches.",
 	}, func(_ agent.Context, _ emptyArgs) (alertsResult, error) {
-		comp, err := CompareSuppliers(k.suppliers, k.options)
+		comp, err := k.compare()
 		if err != nil {
 			return alertsResult{}, err
 		}
@@ -214,16 +234,22 @@ func (k *ProcurementToolkit) buildTools() ([]tool.Tool, error) {
 		Name:        "draft_renewal_alert",
 		Description: "Create a non-binding pending_approval renewal alert proposal for human review. Does NOT send notifications, purchase, or modify contracts.",
 	}, func(_ agent.Context, args draftAlertArgs) (AlertProposal, error) {
-		comp, err := CompareSuppliers(k.suppliers, k.options)
+		comp, err := k.compare()
 		if err != nil {
 			return AlertProposal{}, err
+		}
+		createdAt := k.options.AsOf
+		if createdAt.IsZero() {
+			if parsed, parseErr := adapters.ParseISODate(comp.AsOfDate); parseErr == nil {
+				createdAt = parsed
+			}
 		}
 		channel := strings.TrimSpace(args.Channel)
 		if channel == "" {
 			channel = k.channel
 		}
 		target := strings.TrimSpace(args.SupplierID)
-		for _, prop := range BuildAlertProposals(comp, k.options.AsOf, channel) {
+		for _, prop := range BuildAlertProposals(comp, createdAt, channel) {
 			if prop.SupplierID == target {
 				k.mu.Lock()
 				k.draftedProps = append(k.draftedProps, prop)
@@ -288,7 +314,7 @@ func RunRenewalAlertSession(ctx context.Context, llm model.LLM, toolkit *Procure
 		prompt = "Compare these suppliers, highlight price and renewal differences, and list procurement risks."
 	}
 
-	comp, err := CompareSuppliers(toolkit.suppliers, toolkit.options)
+	comp, err := toolkit.compare()
 	if err != nil {
 		return SessionReport{}, err
 	}
@@ -318,16 +344,12 @@ func RunRenewalAlertSession(ctx context.Context, llm model.LLM, toolkit *Procure
 	}
 
 	var finalText strings.Builder
-	resolvedSessionID := sessionID
 	for event, runErr := range r.Run(ctx, userID, sessionID, userMsg, agent.RunConfig{}, runner.WithStateDelta(stateDelta)) {
 		if runErr != nil {
 			return SessionReport{}, runErr
 		}
 		if event == nil {
 			continue
-		}
-		if resolvedSessionID == "" && event.InvocationID != "" {
-			resolvedSessionID = sessionID
 		}
 		if event.Content != nil && event.IsFinalResponse() {
 			for _, part := range event.Content.Parts {
@@ -339,7 +361,7 @@ func RunRenewalAlertSession(ctx context.Context, llm model.LLM, toolkit *Procure
 	}
 
 	report := SessionReport{
-		SessionID:        resolvedSessionID,
+		SessionID:        sessionID,
 		FinalText:        finalText.String(),
 		AlertCount:       len(comp.Alerts),
 		SupplierIDs:      comp.SupplierIDs,

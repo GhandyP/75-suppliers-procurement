@@ -29,6 +29,8 @@ func FormatMoney(amountMinor int64, currency string) string {
 
 // FilterSuppliersByAccess returns deep-copied suppliers with confidential fields removed
 // whenever access.AllowConfidential is false, along with per-supplier redaction counts.
+// Any non-confidential Price or Term referencing a confidential Evidence ID has that
+// sourceId scrubbed so restricted identifiers never leak into downstream outputs or tools.
 func FilterSuppliersByAccess(suppliers []Supplier, access AccessContext) ([]Supplier, map[string]int) {
 	filtered := make([]Supplier, 0, len(suppliers))
 	redactions := make(map[string]int)
@@ -40,10 +42,25 @@ func FilterSuppliersByAccess(suppliers []Supplier, access AccessContext) ([]Supp
 			RenewalDate:      strings.TrimSpace(s.RenewalDate),
 			NoticePeriodDays: s.NoticePeriodDays,
 		}
+		confidentialSourceIDs := make(map[string]struct{})
+		for _, ev := range s.Evidence {
+			if ev.Confidential && !access.AllowConfidential {
+				redactions[cp.ID]++
+				if id := strings.TrimSpace(ev.ID); id != "" {
+					confidentialSourceIDs[id] = struct{}{}
+				}
+				continue
+			}
+			cp.Evidence = append(cp.Evidence, ev)
+		}
 		for _, p := range s.Prices {
 			if p.Confidential && !access.AllowConfidential {
 				redactions[cp.ID]++
 				continue
+			}
+			if _, secretRef := confidentialSourceIDs[strings.TrimSpace(p.SourceID)]; secretRef && !access.AllowConfidential {
+				p.SourceID = ""
+				redactions[cp.ID]++
 			}
 			cp.Prices = append(cp.Prices, p)
 		}
@@ -52,14 +69,11 @@ func FilterSuppliersByAccess(suppliers []Supplier, access AccessContext) ([]Supp
 				redactions[cp.ID]++
 				continue
 			}
-			cp.Terms = append(cp.Terms, tm)
-		}
-		for _, ev := range s.Evidence {
-			if ev.Confidential && !access.AllowConfidential {
+			if _, secretRef := confidentialSourceIDs[strings.TrimSpace(tm.SourceID)]; secretRef && !access.AllowConfidential {
+				tm.SourceID = ""
 				redactions[cp.ID]++
-				continue
 			}
-			cp.Evidence = append(cp.Evidence, ev)
+			cp.Terms = append(cp.Terms, tm)
 		}
 		filtered = append(filtered, cp)
 	}
@@ -121,18 +135,19 @@ func CompareSuppliers(suppliers []Supplier, opts ComparisonOptions) (Comparison,
 		Sources:        []SourceRef{},
 	}
 
-	evidenceByID := make(map[string]SourceRef)
+	evidenceBySupplier := make(map[string]map[string]SourceRef, len(visibleSuppliers))
 	referencedSources := make(map[string]struct{})
 	supplierEvidenceIDs := make(map[string][]string)
 
 	for _, s := range visibleSuppliers {
 		comp.SupplierIDs = append(comp.SupplierIDs, s.ID)
+		supplierRefs := make(map[string]SourceRef, len(s.Evidence))
 		for _, ev := range s.Evidence {
 			id := strings.TrimSpace(ev.ID)
 			if id == "" {
 				continue
 			}
-			evidenceByID[id] = SourceRef{
+			supplierRefs[id] = SourceRef{
 				ID:           id,
 				SupplierID:   s.ID,
 				Title:        ev.Title,
@@ -141,16 +156,11 @@ func CompareSuppliers(suppliers []Supplier, opts ComparisonOptions) (Comparison,
 			}
 			supplierEvidenceIDs[s.ID] = append(supplierEvidenceIDs[s.ID], id)
 		}
+		evidenceBySupplier[s.ID] = supplierRefs
 		sort.Strings(supplierEvidenceIDs[s.ID])
 
 		if count := redactions[s.ID]; count > 0 {
-			comp.Risks = append(comp.Risks, Risk{
-				Code:        "confidential_data_redacted",
-				Severity:    SeverityInfo,
-				SupplierIDs: []string{s.ID},
-				Message:     fmt.Sprintf("%d confidential field(s) redacted for role %q", count, roleLabel(opts.Access.Role)),
-				SourceIDs:   []string{},
-			})
+			comp.Risks = append(comp.Risks, newRedactionRisk(s.ID, count, opts.Access.Role))
 		}
 	}
 
@@ -167,15 +177,16 @@ func CompareSuppliers(suppliers []Supplier, opts ComparisonOptions) (Comparison,
 			if err != nil {
 				return Comparison{}, fmt.Errorf("supplier %s sku %s: %w", s.ID, sku, err)
 			}
-			srcID := resolveSourceID(p.SourceID, s.ID, supplierEvidenceIDs[s.ID])
+			trimmedSourceID := strings.TrimSpace(p.SourceID)
+			srcID := resolveSourceID(trimmedSourceID, s.ID, supplierEvidenceIDs[s.ID])
 			referencedSources[srcID] = struct{}{}
-			if p.SourceID != "" {
-				if _, ok := evidenceByID[p.SourceID]; !ok {
+			if trimmedSourceID != "" {
+				if _, ok := evidenceBySupplier[s.ID][trimmedSourceID]; !ok {
 					comp.Risks = append(comp.Risks, Risk{
 						Code:        "unverified_source_reference",
 						Severity:    SeverityMedium,
 						SupplierIDs: []string{s.ID},
-						Message:     fmt.Sprintf("Price %s references source ID %q not present in visible evidence", sku, p.SourceID),
+						Message:     fmt.Sprintf("Price %s references source ID %q not present in visible evidence for %s", sku, trimmedSourceID, s.ID),
 						SourceIDs:   []string{srcID},
 					})
 				}
@@ -480,6 +491,12 @@ func CompareSuppliers(suppliers []Supplier, opts ComparisonOptions) (Comparison,
 	}
 
 	// 4. Populate deduplicated, sorted Sources list for every referenced visible Evidence record.
+	evidenceByID := make(map[string]SourceRef)
+	for _, s := range visibleSuppliers {
+		for id, ref := range evidenceBySupplier[s.ID] {
+			evidenceByID[id] = ref
+		}
+	}
 	for _, srcID := range sortedKeys(referencedSources) {
 		if ref, ok := evidenceByID[srcID]; ok {
 			comp.Sources = append(comp.Sources, ref)
@@ -487,6 +504,16 @@ func CompareSuppliers(suppliers []Supplier, opts ComparisonOptions) (Comparison,
 	}
 
 	return comp, nil
+}
+
+func newRedactionRisk(supplierID string, count int, role string) Risk {
+	return Risk{
+		Code:        "confidential_data_redacted",
+		Severity:    SeverityInfo,
+		SupplierIDs: []string{supplierID},
+		Message:     fmt.Sprintf("%d confidential field(s) redacted for role %q", count, roleLabel(role)),
+		SourceIDs:   []string{},
+	}
 }
 
 // BuildAlertProposals turns comparison renewal alerts into pending-approval notification proposals.

@@ -371,3 +371,126 @@ func TestCompareSuppliersRejectsInvalidCurrencyAndEmptyID(t *testing.T) {
 		t.Fatalf("expected ErrUnsupportedFXPair, got %v", err)
 	}
 }
+
+func TestConfidentialSourceIDScrubbedFromPublicItems(t *testing.T) {
+	asOf := time.Date(2026, 12, 29, 0, 0, 0, 0, time.UTC)
+	suppliers := []Supplier{
+		{
+			ID:          "SUP-SECRET-REF",
+			Name:        "Secret Ref Supplier",
+			RenewalDate: "2027-01-10",
+			Prices: []Price{
+				{SKU: "NODE", AmountMinor: 50000, Currency: "USD", SourceID: "SRC-SECRET-ONLY"},
+			},
+			Terms: []Term{
+				{Key: "payment_terms", Value: "Net 30", SourceID: " SRC-SECRET-ONLY "},
+			},
+			Evidence: []Evidence{
+				{ID: "SRC-PUBLIC", Title: "Public Sheet", Excerpt: "Public excerpt"},
+				{ID: "SRC-SECRET-ONLY", Title: "Restricted", Excerpt: "TOP-SECRET", Confidential: true},
+			},
+		},
+	}
+
+	comp, err := CompareSuppliers(suppliers, ComparisonOptions{
+		AsOf:         asOf,
+		BaseCurrency: "USD",
+		Access:       AccessContext{Role: "analyst", AllowConfidential: false},
+	})
+	if err != nil {
+		t.Fatalf("CompareSuppliers failed: %v", err)
+	}
+	raw, _ := json.Marshal(comp)
+	if strings.Contains(string(raw), "SRC-SECRET-ONLY") || strings.Contains(string(raw), "TOP-SECRET") {
+		t.Fatalf("confidential source ID leaked into comparison output: %s", string(raw))
+	}
+
+	toolkit := NewProcurementToolkit(suppliers, ComparisonOptions{
+		AsOf:         asOf,
+		BaseCurrency: "USD",
+		Access:       AccessContext{Role: "analyst", AllowConfidential: false},
+	}, "procurement-alerts")
+	tkComp, err := toolkit.compare()
+	if err != nil {
+		t.Fatalf("toolkit.compare failed: %v", err)
+	}
+	var sawRedacted bool
+	for _, r := range tkComp.Risks {
+		if r.Code == "confidential_data_redacted" {
+			sawRedacted = true
+		}
+	}
+	if !sawRedacted {
+		t.Fatalf("expected confidential_data_redacted risk from toolkit.compare, got %+v", tkComp.Risks)
+	}
+	tkRaw, _ := json.Marshal(toolkit.suppliers)
+	if strings.Contains(string(tkRaw), "SRC-SECRET-ONLY") {
+		t.Fatalf("confidential source ID leaked into toolkit suppliers: %s", string(tkRaw))
+	}
+}
+
+func TestPriceSourceVerificationTrimmedAndSupplierScoped(t *testing.T) {
+	asOf := time.Date(2026, 12, 29, 0, 0, 0, 0, time.UTC)
+	suppliers := []Supplier{
+		{
+			ID:          "SUP-A",
+			Name:        "Supplier A",
+			RenewalDate: "2027-06-01",
+			Prices:      []Price{{SKU: "ITEM", AmountMinor: 1000, Currency: "USD", SourceID: " SRC-A "}},
+			Evidence:    []Evidence{{ID: "SRC-A", Title: "A Quote", Excerpt: "ok"}},
+		},
+		{
+			ID:          "SUP-B",
+			Name:        "Supplier B",
+			RenewalDate: "2027-06-01",
+			Prices:      []Price{{SKU: "ITEM", AmountMinor: 1200, Currency: "USD", SourceID: "SRC-A"}},
+			Evidence:    []Evidence{{ID: "SRC-B", Title: "B Quote", Excerpt: "ok"}},
+		},
+	}
+
+	comp, err := CompareSuppliers(suppliers, ComparisonOptions{AsOf: asOf, BaseCurrency: "USD"})
+	if err != nil {
+		t.Fatalf("CompareSuppliers failed: %v", err)
+	}
+	var unverifiedForA, unverifiedForB bool
+	for _, r := range comp.Risks {
+		if r.Code == "unverified_source_reference" {
+			for _, id := range r.SupplierIDs {
+				if id == "SUP-A" {
+					unverifiedForA = true
+				}
+				if id == "SUP-B" {
+					unverifiedForB = true
+				}
+			}
+		}
+	}
+	if unverifiedForA {
+		t.Fatalf("padded SRC-A should not trigger false warning for SUP-A: %+v", comp.Risks)
+	}
+	if !unverifiedForB {
+		t.Fatalf("SUP-B referencing SUP-A evidence should trigger unverified_source_reference: %+v", comp.Risks)
+	}
+}
+
+func TestInMemoryNotifierRejectsDuplicateDispatch(t *testing.T) {
+	now := time.Date(2026, 12, 29, 10, 0, 0, 0, time.UTC)
+	notifier := &adapters.InMemoryNotifier{Clock: adapters.FixedClock{Current: now}}
+	req := adapters.DispatchRequest{
+		ProposalID: "PROP-DUP",
+		ActionType: adapters.ActionRenewalAlert,
+		Status:     string(ProposalPendingApproval),
+		SupplierID: "SUP-ALPHA",
+		Channel:    "procurement-alerts",
+		Subject:    "Renewal alert",
+		Body:       "Review",
+		SourceIDs:  []string{"SRC-1"},
+	}
+	approval := &adapters.Approval{ProposalID: "PROP-DUP", Approved: true, ApproverID: "mgr-1", DecisionAt: now}
+	if _, err := notifier.SendApproved(context.Background(), req, approval); err != nil {
+		t.Fatalf("first dispatch failed: %v", err)
+	}
+	if _, err := notifier.SendApproved(context.Background(), req, approval); !errors.Is(err, adapters.ErrDuplicateDispatch) {
+		t.Fatalf("expected ErrDuplicateDispatch, got %v", err)
+	}
+}

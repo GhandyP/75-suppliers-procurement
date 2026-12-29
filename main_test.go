@@ -195,13 +195,18 @@ func TestRunRenewalAlertSessionWithMockLLM(t *testing.T) {
 		}
 	}
 
+	// Confirm compare_suppliers tool output preserved confidential_data_redacted risk.
+	if !strings.Contains(joinedSeen, "confidential_data_redacted") {
+		t.Fatalf("expected confidential_data_redacted risk in tool response seen by LLM, got: %s", joinedSeen)
+	}
+
 	// Confirm the toolkit only exposes allowlisted read-only tools.
 	tools, err := toolkit.buildTools()
 	if err != nil {
 		t.Fatalf("buildTools: %v", err)
 	}
 	for _, tl := range tools {
-		if !AllowedReadOnlyTools[tl.Name()] {
+		if !IsReadOnlyTool(tl.Name()) {
 			t.Fatalf("unexpected tool outside allowlist: %q", tl.Name())
 		}
 	}

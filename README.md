@@ -84,7 +84,7 @@ Dispatch a specific proposal with explicit human approval:
 
 ```bash
 go run . -mode alerts -file testdata/suppliers.json -as-of 2026-12-29 \
-  -approve -proposal-id PROP-SUP-ALPHA-renewal -approver procurement-lead \
+  -approve -proposal-id PROP-SUP-ALPHA-expiring_critical -approver procurement-lead \
   -channel procurement-alerts -reason "Escalated to legal review"
 ```
 

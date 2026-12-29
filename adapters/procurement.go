@@ -21,6 +21,7 @@ var (
 	ErrProposalMismatch       = errors.New("approval proposal ID does not match the dispatch request")
 	ErrEmptyApprover          = errors.New("approver ID is required for human-approved actions")
 	ErrInvalidProposalState   = errors.New("proposal must be in pending_approval state")
+	ErrDuplicateDispatch      = errors.New("proposal has already been dispatched")
 	ErrInvalidCurrency        = errors.New("currency must be a 3-letter ISO-4217 code")
 	ErrUnsupportedFXPair      = errors.New("unsupported currency conversion pair")
 	ErrInvalidDate            = errors.New("date must use ISO YYYY-MM-DD format")
@@ -318,10 +319,11 @@ type InMemoryNotifier struct {
 	Clock Clock
 
 	mu      sync.Mutex
+	seen    map[string]bool
 	records []DispatchReceipt
 }
 
-// SendApproved validates explicit approval and records the outbound alert receipt.
+// SendApproved validates explicit approval and records the outbound alert receipt once per proposal ID.
 func (n *InMemoryNotifier) SendApproved(ctx context.Context, req DispatchRequest, approval *Approval) (DispatchReceipt, error) {
 	if err := ctx.Err(); err != nil {
 		return DispatchReceipt{}, err
@@ -335,6 +337,13 @@ func (n *InMemoryNotifier) SendApproved(ctx context.Context, req DispatchRequest
 	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
+	if n.seen == nil {
+		n.seen = make(map[string]bool)
+	}
+	if n.seen[req.ProposalID] {
+		return DispatchReceipt{}, fmt.Errorf("%w: %q", ErrDuplicateDispatch, req.ProposalID)
+	}
+	n.seen[req.ProposalID] = true
 	receipt := DispatchReceipt{
 		ProposalID:   req.ProposalID,
 		Channel:      req.Channel,
