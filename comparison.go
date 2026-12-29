@@ -34,6 +34,18 @@ func FormatMoney(amountMinor int64, currency string) string {
 func FilterSuppliersByAccess(suppliers []Supplier, access AccessContext) ([]Supplier, map[string]int) {
 	filtered := make([]Supplier, 0, len(suppliers))
 	redactions := make(map[string]int)
+	confidentialSourceIDs := make(map[string]struct{})
+	if !access.AllowConfidential {
+		for _, s := range suppliers {
+			for _, ev := range s.Evidence {
+				if ev.Confidential {
+					if id := strings.TrimSpace(ev.ID); id != "" {
+						confidentialSourceIDs[id] = struct{}{}
+					}
+				}
+			}
+		}
+	}
 
 	for _, s := range suppliers {
 		cp := Supplier{
@@ -42,13 +54,9 @@ func FilterSuppliersByAccess(suppliers []Supplier, access AccessContext) ([]Supp
 			RenewalDate:      strings.TrimSpace(s.RenewalDate),
 			NoticePeriodDays: s.NoticePeriodDays,
 		}
-		confidentialSourceIDs := make(map[string]struct{})
 		for _, ev := range s.Evidence {
 			if ev.Confidential && !access.AllowConfidential {
 				redactions[cp.ID]++
-				if id := strings.TrimSpace(ev.ID); id != "" {
-					confidentialSourceIDs[id] = struct{}{}
-				}
 				continue
 			}
 			cp.Evidence = append(cp.Evidence, ev)

@@ -1,7 +1,7 @@
 # Suppliers and Procurement (Standalone ADK Go Portfolio App)
 
 Standalone Go application (`github.com/GhandyP/75-suppliers-procurement`) using `google.golang.org/adk/v2` (`v2.11.0`) to compare supplier facts and contract dates deterministically while keeping purchases, contract changes, and alert dispatches behind explicit human approval.
-Branch: `feat/suppliers-procurement` | Delivery strategy: `ask-on-risk` (local work-unit commits only; no push/PR without explicit user request) | Test runner: `go test -race -cover ./...` | Forecast: ~1,200-1,600 authored lines.
+Branch: `feat/suppliers-procurement` | Delivery strategy: `ask-on-risk` (local work-unit commits only; no push/PR without explicit user request) | Test runner: `go test -race -coverpkg=./... -count=1 ./...` | Status: completed locally.
 
 ## Specs
 
@@ -15,13 +15,16 @@ Branch: `feat/suppliers-procurement` | Delivery strategy: `ask-on-risk` (local w
 
 ## Tasks
 
-- [ ] **T1** (`S1, S2`) | route: inline | risk: none | status: in_progress | commit: pending — Initialize git repo (`main` + `feat/suppliers-procurement`), `go.mod` (`google.golang.org/adk/v2@v2.11.0`), `schema.go`, `adapters/procurement.go`, `testdata/suppliers.json`.
-- [ ] **T2** (`S2, S3, S4, S5`) | route: inline | risk: item 2 (confidential access redaction & approval gate) | status: pending | commit: pending — TDD RED/GREEN for `comparison.go` and `comparison_test.go` (date/currency normalization, exact FX, price conflicts, renewal boundaries, notice windows, confidentiality non-leak, source ID lineage).
-- [ ] **T3** (`S3, S4, S5, S6`) | route: inline | risk: item 2 (ADK read-only tool allowlist & approval gate) | status: pending | commit: pending — TDD RED/GREEN for `agent.go`, `main.go`, and `main_test.go` (ADK v2 tools, `BeforeToolCallback`, `OutputSchema`, session runner with mock `model.LLM`, CLI modes).
-- [ ] **T4** (`S7`) | route: inline | risk: none | status: pending | commit: pending — Portfolio `README.md`, `Makefile`, `.gitignore`, `.github/workflows/ci.yml`, full checks, and final independent security/diff verification for item 2 risks.
+- [x] **T1** (`S1, S2`) | route: inline | risk: none | status: done | commit: `cf0d5d8` — Initialize git repo (`main` + `feat/suppliers-procurement`), `go.mod` (`google.golang.org/adk/v2@v2.11.0`), `schema.go`, `adapters/procurement.go`, `testdata/suppliers.json`.
+- [x] **T2** (`S2, S3, S4, S5`) | route: inline | risk: item 2 (confidential access redaction & approval gate) | status: done | commit: `dde8316` — TDD RED/GREEN for `comparison.go` and `comparison_test.go` (date/currency normalization, exact FX, price conflicts, renewal boundaries, notice windows, confidentiality non-leak, source ID lineage).
+- [x] **T3** (`S3, S4, S5, S6`) | route: inline | risk: item 2 (ADK read-only tool allowlist & approval gate) | status: done | commit: `54b0de5` — ADK v2 tools, `BeforeToolCallback`, `OutputSchema`, session runner with mock `model.LLM`, CLI modes, and `go.sum` offline resolution.
+- [x] **T4** (`S7`) | route: inline | risk: none | status: done | commit: `e576b9f` — Portfolio `README.md`, `Makefile`, `.gitignore`, `.github/workflows/ci.yml`, full checks, and CLI smoke tests.
+- [x] **T5** (`S5, S7`) | route: inline + `jd-judge-a` verifier | risk: item 2 (security audit fixes) | status: done | commit: `d938808` (plus cross-supplier confidential sourceId pre-pass commit) — Resolved 2 CRITICAL and 2 WARNING findings from independent read-only audit; re-verified via scoped recheck (`jd-judge-a`) and full race/vet/build suite.
 
 ## Log
 
 - **L1 (2026-12-29):** Original user request verbatim: "mira vamos a hacer un odd para hacer este programa para mi portafolio de gtihub como siempre , con un x100 de velocidad y sin perder elementos , estructuras y calidad"
 - **L2 (2026-12-29):** User clarification verbatim: "la idea es que sea una aplicacio independiente que se publique en mi github"
 - **L3 (2026-12-29):** Environment inspection confirmed: directory contained only `README.md` and `main.go`, no `.git`, no `go.mod`, no `internal/adkhelper`. Local Go cache includes `toolchain@v0.0.1-go1.26.12.linux-amd64`, `google.golang.org/adk/v2@v2.11.0`, and `google.golang.org/genai@v1.82.0`. Chose `v2.11.0` for standalone build (offline-compatible with cached deps) and English for generated technical artifacts per language domain contract and existing README/code.
+- **L4 (2026-12-29):** TDD RED observed for T2 (`comparison_test.go`: `undefined: FormatMoney`, `undefined: CompareSuppliers`). GREEN achieved with full race test suite (`go test -race -coverpkg=./... -count=1 ./...`) passing at 81.0% coverage on first build, then 82.0% after security audit fixes.
+- **L5 (2026-12-29):** Independent read-only verifier (`jd-judge-a`) flagged 2 CRITICAL confidentiality issues (`compare_suppliers` dropping `confidential_data_redacted` risk; non-confidential Price/Term leaking referenced confidential `sourceId`) and 2 WARNINGs (`README.md` example proposal ID mismatch; untrimmed/cross-supplier `evidenceByID` lookup). Fixed in `d938808` plus cross-supplier `confidentialSourceIDs` pre-pass follow-up; scoped recheck confirmed all 4 resolved. Note: Engram mirror remains pending because `mem_save` rejected `project: "75-suppliers-procurement"` without a registered session ID.

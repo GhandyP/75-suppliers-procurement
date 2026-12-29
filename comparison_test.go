@@ -390,6 +390,17 @@ func TestConfidentialSourceIDScrubbedFromPublicItems(t *testing.T) {
 				{ID: "SRC-SECRET-ONLY", Title: "Restricted", Excerpt: "TOP-SECRET", Confidential: true},
 			},
 		},
+		{
+			ID:          "SUP-OTHER",
+			Name:        "Other Supplier",
+			RenewalDate: "2027-06-01",
+			Prices: []Price{
+				{SKU: "CROSS", AmountMinor: 25000, Currency: "USD", SourceID: "SRC-SECRET-ONLY"},
+			},
+			Evidence: []Evidence{
+				{ID: "SRC-OTHER", Title: "Other Sheet", Excerpt: "Public"},
+			},
+		},
 	}
 
 	comp, err := CompareSuppliers(suppliers, ComparisonOptions{
